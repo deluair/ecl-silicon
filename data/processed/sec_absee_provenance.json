@@ -13,14 +13,20 @@
     ],
     "transitions_observed": 103914,
     "second_order_triples": 81899,
-    "chargeoff_usd_6m": 52816453.99,
-    "recovery_usd_6m": 16418475.51,
-    "pool_empirical_lgd": 0.689141,
+    "negative_chargeoff_events_6m": 13,
+    "negative_recovery_events_6m": 59,
+    "chargeoff_usd_signed_net_6m": 52605265.38,
+    "recovery_usd_signed_net_6m": 16364750.46,
+    "chargeoff_usd_gross_positive_6m": 52816453.99,
+    "recovery_usd_gross_positive_6m": 16418475.51,
+    "pool_empirical_lgd_signed_net": 0.688914,
+    "pool_empirical_lgd_gross_positive": 0.689141,
+    "cohort_lgd_shrinkage_method": "fixed_0.80_0.20_toward_signed_net_pool_lgd",
     "cohort_empirical_lgd": [
-      0.685203,
-      0.698809,
-      0.682878,
-      0.691091
+      0.684891,
+      0.699412,
+      0.681851,
+      0.690371
     ],
     "cohort_labels": [
       "Deep Subprime (Score < 520 / Unscored)",
@@ -30,12 +36,13 @@
     ],
     "state_labels": [
       "Current",
-      "30_DPD",
-      "60_DPD",
+      "31-59_DPD",
+      "60-89_DPD",
       "90+_DPD",
       "Prepay_PaidOff",
       "Default"
     ],
+    "dpd_stage2_rule": "strictly_greater_than_30_dpd_IFRS9_5.5.11",
     "monthly_summaries": [
       {
         "reporting_month": "2026-06",
@@ -43,8 +50,12 @@
         "total_assets": 34784,
         "active_beginning": 22596,
         "chargeoff_events": 452,
-        "chargeoff_usd": 8379539.49,
-        "recovery_usd": 2893433.8
+        "negative_chargeoff_events": 2,
+        "negative_recovery_events": 9,
+        "chargeoff_usd_signed_net": 8330191.12,
+        "recovery_usd_signed_net": 2876325.64,
+        "chargeoff_usd_gross_positive": 8379539.49,
+        "recovery_usd_gross_positive": 2893433.8
       },
       {
         "reporting_month": "2026-07",
@@ -52,8 +63,12 @@
         "total_assets": 34784,
         "active_beginning": 22011,
         "chargeoff_events": 476,
-        "chargeoff_usd": 9209749.38,
-        "recovery_usd": 2875152.13
+        "negative_chargeoff_events": 3,
+        "negative_recovery_events": 6,
+        "chargeoff_usd_signed_net": 9190055.21,
+        "recovery_usd_signed_net": 2871274.67,
+        "chargeoff_usd_gross_positive": 9209749.38,
+        "recovery_usd_gross_positive": 2875152.13
       },
       {
         "reporting_month": "2026-08",
@@ -61,8 +76,12 @@
         "total_assets": 34784,
         "active_beginning": 21369,
         "chargeoff_events": 449,
-        "chargeoff_usd": 8609710.97,
-        "recovery_usd": 2905127.26
+        "negative_chargeoff_events": 0,
+        "negative_recovery_events": 8,
+        "chargeoff_usd_signed_net": 8609710.97,
+        "recovery_usd_signed_net": 2902056.07,
+        "chargeoff_usd_gross_positive": 8609710.97,
+        "recovery_usd_gross_positive": 2905127.26
       },
       {
         "reporting_month": "2026-09",
@@ -70,8 +89,12 @@
         "total_assets": 34784,
         "active_beginning": 20770,
         "chargeoff_events": 454,
-        "chargeoff_usd": 8677740.43,
-        "recovery_usd": 2515240.81
+        "negative_chargeoff_events": 2,
+        "negative_recovery_events": 12,
+        "chargeoff_usd_signed_net": 8633973.01,
+        "recovery_usd_signed_net": 2508828.98,
+        "chargeoff_usd_gross_positive": 8677740.43,
+        "recovery_usd_gross_positive": 2515240.81
       },
       {
         "reporting_month": "2026-10",
@@ -79,8 +102,12 @@
         "total_assets": 34784,
         "active_beginning": 20192,
         "chargeoff_events": 505,
-        "chargeoff_usd": 9536917.7,
-        "recovery_usd": 2386760.26
+        "negative_chargeoff_events": 2,
+        "negative_recovery_events": 13,
+        "chargeoff_usd_signed_net": 9515153.01,
+        "recovery_usd_signed_net": 2371013.81,
+        "chargeoff_usd_gross_positive": 9536917.7,
+        "recovery_usd_gross_positive": 2386760.26
       },
       {
         "reporting_month": "2026-11",
@@ -88,8 +115,12 @@
         "total_assets": 34784,
         "active_beginning": 19572,
         "chargeoff_events": 441,
-        "chargeoff_usd": 8402796.02,
-        "recovery_usd": 2842761.25
+        "negative_chargeoff_events": 4,
+        "negative_recovery_events": 11,
+        "chargeoff_usd_signed_net": 8326182.06,
+        "recovery_usd_signed_net": 2835251.29,
+        "chargeoff_usd_gross_positive": 8402796.02,
+        "recovery_usd_gross_positive": 2842761.25
       }
     ]
   },
@@ -105,7 +136,18 @@
       "BLAST_2026_4": 36668
     },
     "total_active_loans": 156616,
-    "total_ead_usd": 3354502716.16
+    "total_ead_usd": 3354502716.16,
+    "ead_weighted_modeled_lgd": 0.710765,
+    "data_hygiene_audit": {
+      "dpd_eq_30_stage1_count": 799,
+      "missing_dpd_mapped_current_count": 589,
+      "expired_term_assigned_12m_count": 126,
+      "missing_rem_term_filled_36m_count": 0,
+      "missing_ltv_filled_1p25_count": 26,
+      "missing_eir_filled_0p18_count": 0,
+      "clipped_eir_count": 26,
+      "clipped_ltv_count": 2682
+    }
   },
   "upstream_sec_filings": [
     {

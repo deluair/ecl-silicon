@@ -3,8 +3,9 @@
 
 Reads the canonical ECL1 binary input tape, computes all Stage 1 (Markov transition estimator &
 1st-vs-2nd order Markov chi-squared test), Stage 2 (12-scenario x 4-cohort multi-horizon P^t
-marginal PD curves), and Stage 3 (156,616-loan x 12-scenario amortizing discounted ECL & IFRS 9
-Stage 1/2/3 allowance), and writes the exact 4096-byte ECLO binary output.
+marginal PD curves), and Stage 3 (156,616-loan x 12-scenario amortizing discounted ECL, true
+probability-weighted IFRS 9 expectation E[ECL(S)] = 0.20*s1 + 0.50*s0 + 0.20*s4 + 0.10*s5,
+and Jensen mean-input comparison ECL(E[S])), and writes the exact 4096-byte ECLO binary output.
 """
 
 from __future__ import annotations
@@ -21,6 +22,12 @@ MAGIC_ECL1 = 0x314C4345
 MAGIC_ECLO = 0x4F4C4345
 OUT_BYTES = 4096
 CHECKPOINT_HORIZONS = [1, 3, 6, 12, 24, 36, 48, 60, 84, 120]
+
+# True IFRS 9 scenario probability weights: 0.20*Upside(1) + 0.50*Base(0) + 0.20*Adverse(4) + 0.10*Severe(5)
+W_BASE = 0.50
+W_UPSIDE = 0.20
+W_ADVERSE = 0.20
+W_SEVERE = 0.10
 
 
 def align64(n: int) -> int:
@@ -42,6 +49,8 @@ def parse_input(path: Path) -> dict:
     lgd_mult = np.frombuffer(raw, dtype="<f8", count=12, offset=352).copy()
     rate_shift = np.frombuffer(raw, dtype="<f8", count=12, offset=448).copy()
 
+    assert np.all(np.isfinite(rate_shift)) and np.all((rate_shift >= -0.5) & (rate_shift <= 5.0))
+
     off = 64 + 512
     trans = np.frombuffer(raw, dtype=np.uint8, count=n_trans * 4, offset=off).reshape(n_trans, 4).copy()
     off += align64(n_trans * 4)
@@ -54,6 +63,8 @@ def parse_input(path: Path) -> dict:
     lgd = np.frombuffer(raw, dtype="<f8", count=n_loans, offset=off).copy()
     off += loan_d_stride
     meta = np.frombuffer(raw, dtype="<u4", count=n_loans, offset=off).copy()
+
+    assert np.all(np.isfinite(r_m)) and np.all((r_m > 0.0) & (r_m <= 5.0))
 
     rem_term = (meta & 0xFF).astype(np.int32)
     state = ((meta >> 8) & 0xFF).astype(np.int32)
@@ -75,6 +86,10 @@ def parse_input(path: Path) -> dict:
         "state": state,
         "cohort": cohort,
     }
+
+
+def _prob_weight_slot11(arr: np.ndarray) -> None:
+    arr[11] = W_BASE * arr[0] + W_UPSIDE * arr[1] + W_ADVERSE * arr[4] + W_SEVERE * arr[5]
 
 
 def compute_oracle(data: dict) -> dict:
@@ -131,7 +146,6 @@ def compute_oracle(data: dict) -> dict:
     n_triples = float(C2.sum())
 
     # Key empirical 2nd-order delinquency persistence contrasts
-    # Clean Current (prev=0, curr=0) vs Cured Current (prev in 1..3, curr=0) rolling to {1,2,3,5}
     cc_tot = float(C2[0, 0, :].sum())
     cc_bad = float(C2[0, 0, 1] + C2[0, 0, 2] + C2[0, 0, 3] + C2[0, 0, 5])
     p_roll_cc = cc_bad / cc_tot if cc_tot > 0 else 0.0
@@ -156,9 +170,7 @@ def compute_oracle(data: dict) -> dict:
     lgd_mult = data["lgd_mult"]
     rate_shift = data["rate_shift"]
 
-    # dPD[c, st, t_idx, s] for t = 1..120
     dPD = np.zeros((4, 4, 120, 12), dtype=np.float64)
-    # Also baseline pool cumulative PD checkpoints & cohort cumulative PDs
     pool_cum_pd = np.zeros((4, 120), dtype=np.float64)
     Q_pool = P_pool[:4, :4]
     d_pool = P_pool[:4, 5]
@@ -192,6 +204,18 @@ def compute_oracle(data: dict) -> dict:
                 dPD[c, :, t, s] = Qt @ d_vec
                 Qt = Qt @ Q
 
+    pool_pd_chk = np.zeros((4, 10), dtype=np.float64)
+    for k, h in enumerate(CHECKPOINT_HORIZONS):
+        pool_pd_chk[:, k] = pool_cum_pd[:, h - 1]
+
+    coh_pd_chk = np.zeros((4, 4, 3), dtype=np.float64)
+    for c in range(4):
+        for st in range(4):
+            csum = np.cumsum(dPD[c, st, :, 0])
+            coh_pd_chk[c, st, 0] = csum[11]   # 12m
+            coh_pd_chk[c, st, 1] = csum[59]   # 60m
+            coh_pd_chk[c, st, 2] = csum[119]  # 120m
+
     t_s2_1 = time.perf_counter_ns()
 
     # ---------------- Stage 3: 156,616 Loans x 12 Scenarios Multi-Horizon DCF ECL ----------------
@@ -221,7 +245,6 @@ def compute_oracle(data: dict) -> dict:
     state_ecl_life = np.zeros(4, dtype=np.float64)
     state_counts = np.zeros(4, dtype=np.float64)
 
-    # Vectorized NumPy implementation over chunks of loans (same exact mathematical formula!)
     chunk = 4096
     t_grid = np.arange(1, 121, dtype=np.float64)  # (120,)
 
@@ -234,7 +257,6 @@ def compute_oracle(data: dict) -> dict:
         st_b = state[i0:i1]         # (B,)
         c_b = cohort[i0:i1]         # (B,)
 
-        # Amortizing EAD factor: ead_t[b, t] = ead * (1 - exp(-r * (T - t + 1))) / (1 - exp(-r * T))
         rem_left = T_b[:, None] - t_grid[None, :] + 1.0  # (B, 120)
         mask_life = t_grid[None, :] <= T_b[:, None]       # (B, 120)
         mask_12 = t_grid[None, :] <= np.minimum(12, T_b)[:, None]
@@ -243,15 +265,11 @@ def compute_oracle(data: dict) -> dict:
         ead_scale = e_b / denom                           # (B,)
         ead_t = np.where(mask_life, ead_scale[:, None] * (1.0 - np.exp(-r_b[:, None] * np.maximum(rem_left, 0.0))), 0.0)
 
-        # Effective monthly discount rates: (B, 12)
         r_ls = np.maximum(0.0001, r_b[:, None] + rate_shift[None, :])
         lgd_ls = np.minimum(0.98, l_b[:, None] * lgd_mult[None, :])  # (B, 12)
 
-        # Lookup marginal PD curves: (B, 120, 12)
         dpd_b = dPD[c_b, st_b]
 
-        # Compute discount factors D(b, t, s) = exp(-r_ls(b, s) * t)
-        # Do scenario-by-scenario inside chunk to keep peak RAM tiny & cache-hot
         ecl12_b = np.empty((i1 - i0, 12), dtype=np.float64)
         ecllt_b = np.empty((i1 - i0, 12), dtype=np.float64)
         for s in range(12):
@@ -278,7 +296,6 @@ def compute_oracle(data: dict) -> dict:
         stage3_life += s3_lt
         ifrs9_total += s1_12 + s2_lt + s3_lt
 
-        # Baseline (s=0) breakdowns
         b12 = ecl12_b[:, 0]
         blt = ecllt_b[:, 0]
         bifrs = np.where(m_s1, b12, blt)
@@ -295,20 +312,17 @@ def compute_oracle(data: dict) -> dict:
             state_ecl_life[st] += float(blt[ms].sum())
             state_counts[st] += float(ms.sum())
 
+    # Save single-pass ECL(E[S]) from slot 11 for Jensen inequality diagnostic (sec_b[12..14]),
+    # then replace slot 11 with the TRUE probability-weighted expectation E[ECL(S)]!
+    mean_input_ecl_12m = float(ecl_12m_total[11])
+    mean_input_cecl_life = float(ecl_life_total[11])
+    mean_input_ifrs9 = float(ifrs9_total[11])
+
+    for arr in (ecl_12m_total, ecl_life_total, ifrs9_total, stage1_12m, stage1_life, stage2_life, stage3_life):
+        _prob_weight_slot11(arr)
+
     t_s3_1 = time.perf_counter_ns()
     t1 = time.perf_counter_ns()
-
-    pool_pd_chk = np.zeros((4, 10), dtype=np.float64)
-    for k, h in enumerate(CHECKPOINT_HORIZONS):
-        pool_pd_chk[:, k] = pool_cum_pd[:, h - 1]
-
-    coh_pd_chk = np.zeros((4, 4, 3), dtype=np.float64)
-    for c in range(4):
-        for st in range(4):
-            csum = np.cumsum(dPD[c, st, :, 0])
-            coh_pd_chk[c, st, 0] = csum[11]   # 12m
-            coh_pd_chk[c, st, 1] = csum[59]   # 60m
-            coh_pd_chk[c, st, 2] = csum[119]  # 120m
 
     return {
         "ns_total": t1 - t0,
@@ -329,6 +343,9 @@ def compute_oracle(data: dict) -> dict:
         "p_def_30_curr": p_def_30_curr,
         "p_def_30_del": p_def_30_del,
         "total_ead": float(ead.sum()),
+        "mean_input_ecl_12m": mean_input_ecl_12m,
+        "mean_input_cecl_life": mean_input_cecl_life,
+        "mean_input_ifrs9": mean_input_ifrs9,
         "ecl_12m_total": ecl_12m_total,
         "ecl_life_total": ecl_life_total,
         "ifrs9_total": ifrs9_total,
@@ -380,9 +397,9 @@ def write_output(res: dict, out_path: Path) -> None:
         res["p_def_30_curr"],
         res["p_def_30_del"],
         res["total_ead"],
-        0.0,
-        0.0,
-        0.0,
+        res["mean_input_ecl_12m"],
+        res["mean_input_cecl_life"],
+        res["mean_input_ifrs9"],
         0.0,
     )
     struct.pack_into("<12d", buf, 1632, *res["ecl_12m_total"])
@@ -421,16 +438,19 @@ def main() -> int:
     cecl = res["ecl_life_total"][0]
     ifrs9 = res["ifrs9_total"][0]
     cliff = res["stage1_life"][0] / res["stage1_12m"][0]
-    print(f"Python/NumPy Oracle completed in {res['ns_total']/1e6:.2f} ms "
-          f"(S1={res['ns_stage1']/1e6:.2f}ms, S2={res['ns_stage2']/1e6:.2f}ms, S3={res['ns_stage3']/1e6:.2f}ms)")
-    print(f"  Portfolio EAD:        ${ead:,.2f} ({res['n_loans']:,} active loans)")
-    print(f"  CECL Allowance (s0):  ${cecl:,.2f} ({100*cecl/ead:.2f}% of EAD)")
-    print(f"  IFRS 9 Allowance(s0): ${ifrs9:,.2f} ({100*ifrs9/ead:.2f}% of EAD)")
-    print(f"  CECL / IFRS 9 Ratio:  {cecl/ifrs9:.4f}x")
-    print(f"  IFRS 9 Stg1->2 Cliff: {cliff:.4f}x (Current 12m=${res['stage1_12m'][0]:,.0f} -> Life=${res['stage1_life'][0]:,.0f})")
-    print(f"  1st-vs-2nd Markov X2: {res['chi2_total']:,.2f} (df=60, p={res['chi2_pvalue']:.3e})")
-    print(f"  Re-delinq Contrast:   Clean Curr->Bad={100*res['p_roll_cc']:.2f}% vs Cured Curr->Bad={100*res['p_roll_dc']:.2f}% ({res['p_roll_dc']/res['p_roll_cc']:.2f}x!)")
-    print(f"  DFAST Sev Adv CECL:   ${res['ecl_life_total'][5]:,.2f} ({100*res['ecl_life_total'][5]/ead:.2f}% of EAD)")
+    pw_cecl = res["ecl_life_total"][11]
+    mi_cecl = res["mean_input_cecl_life"]
+    print(
+        f"Python/NumPy Oracle completed in {res['ns_total']/1e6:.2f} ms "
+        f"(S1={res['ns_stage1']/1e6:.2f}ms, S2={res['ns_stage2']/1e6:.2f}ms, S3={res['ns_stage3']/1e6:.2f}ms)"
+    )
+    print(f"  Portfolio EAD:            ${ead:,.2f} ({res['n_loans']:,} active loans)")
+    print(f"  CECL Allowance (s0):      ${cecl:,.2f} ({100*cecl/ead:.2f}% of EAD)")
+    print(f"  IFRS 9 Allowance (s0):    ${ifrs9:,.2f} ({100*ifrs9/ead:.2f}% of EAD)")
+    print(f"  CECL / IFRS 9 Ratio:      {cecl/ifrs9:.4f}x")
+    print(f"  IFRS 9 Stg1->2 Cliff:     {cliff:.4f}x")
+    print(f"  True Prob-Weighted CECL:  ${pw_cecl:,.2f} vs Mean-Input ECL(E[S]): ${mi_cecl:,.2f} (diff=${pw_cecl-mi_cecl:+,.2f})")
+    print(f"  1st-vs-2nd Markov X2:     {res['chi2_total']:,.2f} (df=60, p={res['chi2_pvalue']:.3e})")
     return 0
 
 

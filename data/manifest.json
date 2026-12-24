@@ -1,20 +1,20 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "dataset_name": "SEC Form ABS-EE Bridgecrest Auto Loan Delinquency & ECL Dataset (Jun-Nov 2026)",
   "source_agency": "U.S. Securities and Exchange Commission (EDGAR)",
   "checked_date": "2026-12-24",
   "files": {
     "data/processed/blast2025_1_transitions.csv.gz": {
-      "bytes": 126055,
-      "sha256": "49dc2e465cf0e0cb1f45222fbae23bdeb5e1221e5eb9fe6936370a4096a8456f"
+      "bytes": 125135,
+      "sha256": "661e8325e572dd71ee9fdffd7ceb3e0ad0c16e7ad36716e7b43e06e65249d4e7"
     },
     "data/processed/blast_nov2026_portfolio.csv.gz": {
-      "bytes": 2977210,
-      "sha256": "41e03123653882366cd7ccb562c6783c317d7d05aa5a1a533c712584e5cee5f8"
+      "bytes": 2976531,
+      "sha256": "f49af44b8a66a6585d23f6ed8ee13d8c0729ece3a18d9f1efd776bf008a59fbe"
     },
     "data/processed/sec_absee_provenance.json": {
-      "bytes": 7370,
-      "sha256": "948dfeab0b59d01ad3604a333b5f4e35884e24ecec83c3c2b9be120e01d6f48d"
+      "bytes": 9419,
+      "sha256": "9d245ca10d4a589cc5a9604eaa602d8e6c1540b27b39cc9609896139035fe266"
     }
   },
   "upstream_raw_sha256": {

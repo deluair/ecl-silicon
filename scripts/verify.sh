@@ -9,17 +9,17 @@ if [[ ! -x "$PYTHON" ]]; then
   PYTHON="python3"
 fi
 
-echo "=== [1/7] Data Manifest Read-Only Verification ==="
+echo "=== [1/7] Data Manifest Fail-Closed Read-Only Verification ==="
 "$PYTHON" scripts/fetch_data.py --verify
 
-echo "=== [2/7] Build Raw ARM64+NEON Kernel & Matched C Baselines ==="
+echo "=== [2/7] Build Raw ARM64+NEON Kernel & 100% Matched C Baselines ==="
 mkdir -p build dist
 "$PYTHON" silicon/build_ecl_arm64.py dist/ecl_arm64
 clang -O3 -fno-tree-vectorize -fno-slp-vectorize -Wall -Wextra -o build/ecl_c baselines/c/ecl_c.c -lm
 clang -O3 -mcpu=native -Wall -Wextra -o build/ecl_c_simd baselines/c/ecl_c_simd.c -lm
 
-echo "=== [3/7] Build Deterministic ECL1 Binary Input Tape ==="
-"$PYTHON" scripts/build_input.py data/processed/ecl_input.bin
+echo "=== [3/7] Build Deterministic ECL1 Binary Input Tape (under build/) ==="
+"$PYTHON" scripts/build_input.py build/ecl_input.bin
 
 echo "=== [4/7] Mach-O Binary, Zero-Import & Codesign Gates ==="
 BIN_SIZE="$(stat -f%z dist/ecl_arm64)"
@@ -42,7 +42,7 @@ echo "=== [5/7] Re-Run Interleaved Benchmarks & Regenerate Charts ==="
 
 echo "=== [6/7] Ruff Lint & Full Pytest Hardening Suite ==="
 "${ROOT}/.venv/bin/ruff" check scripts/ silicon/ baselines/python/ tests/
-"${ROOT}/.venv/bin/pytest" -v tests/test_ecl_silicon.py
+"$PYTHON" -m pytest -v tests/test_ecl_silicon.py
 
 echo "=== [7/7] CI Local & Hygiene Check ==="
 if [[ -d ".github/workflows" ]]; then

@@ -74,7 +74,12 @@ def render_benchmark_chart(data: dict) -> None:
 
     # ---------------- Panel A: Execution Time (Log Scale) ----------------
     ax = axes[0, 0]
-    labels = ["Python / NumPy\nOracle", "Scalar-C\n(-O3 no-vec)", "NEON-C\n(-O3 native)", "ARM64+NEON\n(dist/ecl_arm64)"]
+    labels = [
+        "Python / NumPy\nOracle (3 reps)",
+        "Matched Scalar-C\n(-O3 no-vec, 15)",
+        "Matched NEON-C\n(-O3 native, 15)",
+        "ARM64+NEON\n(dist/ecl_arm64, 15)",
+    ]
     vals = [
         t["python_numpy"]["total"]["median_ms"],
         t["scalar_c"]["total"]["median_ms"],
@@ -86,18 +91,18 @@ def render_benchmark_chart(data: dict) -> None:
     bars = ax.barh(y_pos, vals, color=colors, height=0.56, edgecolor="none", zorder=3)
     ax.set_xscale("log")
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(labels, fontsize=9.2, fontweight="bold")
+    ax.set_yticklabels(labels, fontsize=9.0, fontweight="bold")
     ax.invert_yaxis()
-    ax.set_xlim(1.0, max(vals) * 26.0)
+    ax.set_xlim(1.0, max(vals) * 32.0)
     ax.set_xlabel("Median Kernel Latency (ms, log scale — lower is faster)", fontsize=9.2)
-    ax.set_title("A. Compute Latency & Speedup (15 Interleaved Reps)", fontsize=11, fontweight="bold", pad=10, loc="left")
+    ax.set_title("A. Compute Latency (Native: 15 Interleaved; Python: 3 Reps)", fontsize=10.8, fontweight="bold", pad=10, loc="left")
     ax.grid(axis="x", color=GRID, linestyle="--", linewidth=0.7, zorder=0)
 
     speed_tags = [
-        "1.0x baseline",
+        "1.0x reference",
         f"{sp['scalar_c_vs_python']:.1f}x vs Py",
         f"{sp['neon_c_vs_python']:.1f}x vs Py",
-        f"{sp['arm64_vs_python']:.1f}x vs Py | {sp['arm64_vs_neon_c']:.2f}x vs NEON-C",
+        f"{sp['arm64_vs_python']:.1f}x vs Py | {sp['arm64_vs_neon_c']:.2f}x vs Matched NEON-C",
     ]
     for bar, v, tag in zip(bars, vals, speed_tags):
         ax.text(
@@ -106,34 +111,34 @@ def render_benchmark_chart(data: dict) -> None:
             f"{v:.2f} ms  ({tag})",
             va="center",
             ha="left",
-            fontsize=8.4,
+            fontsize=8.2,
             fontweight="bold" if bar == bars[-1] else "normal",
             color=CYAN if bar == bars[-1] else TEXT,
         )
 
-    # ---------------- Panel B: 12-Scenario Macro Stress CECL vs IFRS 9 ----------------
+    # ---------------- Panel B: 12 Stylized Stress & True Prob-Weighted Sweep ----------------
     ax = axes[0, 1]
     scens = emp["scenarios"]
     s_short = [
-        "Base", "Upside", "Mild", "Stagfl", "Adverse", "SevAdv",
-        "AutoCr", "Rate+3", "Labor", "CureFr", "Tail08", "ProbWt",
+        "Base", "Upside", "Mild", "Mod", "Adverse", "Severe",
+        "Collat", "Rate+3*", "HiRoll", "CureFr", "Tail", "E[ECL]",
     ]
     cecl_m = [s["cecl_lifetime_usd"] / 1e6 for s in scens]
     ifrs_m = [s["ifrs9_allowance_usd"] / 1e6 for s in scens]
     x = np.arange(len(s_short))
     w = 0.38
     ax.bar(x - w / 2, cecl_m, width=w, color=CYAN, label="CECL (ASC 326 Lifetime)", zorder=3)
-    ax.bar(x + w / 2, ifrs_m, width=w, color=EMERALD, label="IFRS 9 (Stage 1/2/3)", zorder=3)
+    ax.bar(x + w / 2, ifrs_m, width=w, color=EMERALD, label="IFRS 9 (Stage 1/2/3, >30 DPD)", zorder=3)
     ax.set_xticks(x)
     ax.set_xticklabels(s_short, rotation=32, ha="right", fontsize=8.2)
     ax.set_ylabel("Credit-Loss Allowance ($ Millions)", fontsize=9.2)
-    ax.set_title("B. 12-Scenario Macro Stress Sweep ($3.35B Auto Portfolio)", fontsize=11, fontweight="bold", pad=10, loc="left")
+    ax.set_title("B. Stylized Stress Multipliers & True E[ECL] ($3.35B Auto)", fontsize=10.8, fontweight="bold", pad=10, loc="left")
     ax.grid(axis="y", color=GRID, linestyle="--", linewidth=0.7, zorder=0)
-    ax.legend(frameon=True, facecolor=PANEL, edgecolor=GRID, fontsize=8.3, loc="upper left")
+    ax.legend(frameon=True, facecolor=PANEL, edgecolor=GRID, fontsize=8.1, loc="upper left")
     ax.annotate(
-        f"Sev Adv: ${cecl_m[5]:,.0f}M\n({scens[5]['cecl_pct_ead']:.1f}% EAD)",
+        f"Severe: ${cecl_m[5]:,.0f}M\n({scens[5]['cecl_pct_ead']:.1f}% EAD)",
         xy=(5 - w / 2, cecl_m[5]),
-        xytext=(5.2, cecl_m[5] * 1.07),
+        xytext=(5.1, cecl_m[5] * 1.07),
         fontsize=7.8,
         color=AMBER,
         fontweight="bold",
@@ -158,8 +163,8 @@ def render_benchmark_chart(data: dict) -> None:
     ax.set_ylim(0, max(c_cecl) * 1.25)
     base_s = scens[0]
     ax.set_title(
-        f"C. Bureau Score Cohort Gradient (IFRS 9 Stg 1->2 Cliff: {base_s['stage1_to_2_cliff_ratio']:.2f}x)",
-        fontsize=11,
+        f"C. Bureau Score Cohort Gradient (Current Pool 12m->Life: {base_s['stage1_to_2_cliff_ratio']:.2f}x)",
+        fontsize=10.6,
         fontweight="bold",
         pad=10,
         loc="left",
@@ -177,8 +182,8 @@ def render_benchmark_chart(data: dict) -> None:
     cats = [
         "Current -> Bad\n(Clean t-1=Curr)",
         "Current -> Bad\n(Cured t-1=Delinq)",
-        "30 DPD -> Default\n(New t-1=Curr)",
-        "30 DPD -> Default\n(Repeat t-1=Delinq)",
+        "31-59 DPD -> Def\n(New t-1=Curr)",
+        "31-59 DPD -> Def\n(Repeat t-1=Delinq)",
     ]
     mvals = [p_cc, p_dc, p_30c, p_30d]
     mcols = [EMERALD, ROSE, INDIGO, AMBER]
@@ -189,10 +194,10 @@ def render_benchmark_chart(data: dict) -> None:
     ax.set_xticks(xm)
     ax.set_xticklabels(cats, fontsize=8.2)
     ax.set_ylabel("Observed 1-Month Transition Probability (%)", fontsize=9.2)
-    ax.set_ylim(0, max(mvals) * 1.28)
+    ax.set_ylim(0, max(mvals) * 1.30)
     ax.set_title(
-        f"D. 1st-Order Markov Rejected: X2={mk['chi2_total']:,.1f} (df={mk['df']}, {mk['p_value_str']})",
-        fontsize=11,
+        f"D. 1st-Order Markov Rejected: X2={mk['chi2_total']:,.1f} (df={mk['df']}, log10p={mk['p_value_log10_approx']:.2f})",
+        fontsize=10.4,
         fontweight="bold",
         pad=10,
         loc="left",
@@ -201,11 +206,13 @@ def render_benchmark_chart(data: dict) -> None:
     ax.text(
         0.97,
         0.92,
-        f"Cure Relapse Hazard: {mk['cure_relapse_ratio']:.2f}x\n({mk['n_triples']:,} observed 2nd-order triples)",
+        f"Composite Relapse: {mk['cure_relapse_ratio']:.2f}x\n"
+        f"Default-Only Relapse: {mk['default_only_relapse_ratio']:.2f}x\n"
+        f"({mk['n_triples']:,} triples; {mk['sparse_expected_cells_lt_5']}/{mk['total_contingency_cells']} cells E<5)",
         transform=ax.transAxes,
         ha="right",
         va="top",
-        fontsize=8.5,
+        fontsize=8.0,
         color=ROSE,
         fontweight="bold",
         bbox={"boxstyle": "round,pad=0.35", "facecolor": BG, "edgecolor": ROSE, "lw": 1.0},
@@ -225,13 +232,11 @@ def render_header_jpg(data: dict) -> None:
     ax.set_ylim(0, 5.2)
     ax.axis("off")
 
-    # Subtle technical grid backdrop
     for gx in np.linspace(0.5, 15.5, 31):
         ax.plot([gx, gx], [0.2, 5.0], color="#162033", lw=0.6, alpha=0.55)
     for gy in np.linspace(0.4, 4.8, 12):
         ax.plot([0.3, 15.7], [gy, gy], color="#162033", lw=0.6, alpha=0.55)
 
-    # Decorative survival / cumulative PD curve silhouette on the right
     emp = data["empirical_results"]
     sp = data["speedups"]
     b_arm = data["binaries"]["arm64_neon"]
@@ -241,7 +246,7 @@ def render_header_jpg(data: dict) -> None:
     horizons = np.array([1, 3, 6, 12, 24, 36, 48, 60, 84, 120], dtype=float)
     hx = 10.6 + (horizons / 120.0) * 3.85
     y_nudges = {0: -0.04, 1: -0.02, 2: -0.08, 3: 0.10}
-    for st_idx, col, lbl in [(0, CYAN, "Current"), (1, EMERALD, "30 DPD"), (2, AMBER, "60 DPD"), (3, ROSE, "90+ DPD")]:
+    for st_idx, col, lbl in [(0, CYAN, "Current"), (1, EMERALD, "31-59 DPD"), (2, AMBER, "60-89 DPD"), (3, ROSE, "90+ DPD")]:
         chk = emp["baseline_states"][st_idx]["pool_cum_pd_checkpoints"]
         ys = np.array([chk[str(int(h))] for h in horizons])
         hy = 1.15 + ys * 2.85
@@ -252,7 +257,7 @@ def render_header_jpg(data: dict) -> None:
             hy[-1] + y_nudges[st_idx],
             f"{lbl} ({100*ys[-1]:.0f}%)",
             color=col,
-            fontsize=8.8,
+            fontsize=8.6,
             va="center",
             fontweight="bold",
             parse_math=False,
@@ -260,7 +265,6 @@ def render_header_jpg(data: dict) -> None:
     ax.text(12.6, 4.35, "120-Month Cumulative Default Curves", color=MUTED, fontsize=9.5, ha="center", fontweight="bold", parse_math=False)
     ax.text(12.6, 0.85, "SEC Form ABS-EE Empirical Markov P^t (Nov 2026)", color=MUTED, fontsize=8.5, ha="center", parse_math=False)
 
-    # Left title block
     ax.text(0.85, 3.85, "ecl-silicon", fontsize=44, fontweight="bold", color=TEXT, parse_math=False)
     ax.text(
         0.88,
@@ -274,18 +278,17 @@ def render_header_jpg(data: dict) -> None:
     ax.text(
         0.88,
         2.58,
-        f"Multi-State Delinquency Markov Chains · 1st-vs-2nd Order Markov Test · 12-Scenario Macro Stress\n"
+        f"Multi-State Delinquency Markov Chains · 1st-vs-2nd Order Markov Test · Stylized Stress & True E[ECL]\n"
         f"{data['workload']['n_loans']:,} Real SEC Form ABS-EE US Auto Loans (${emp['total_ead_usd']/1e9:.2f}B EAD) · 0 libc/libm Imports",
-        fontsize=10.8,
+        fontsize=10.6,
         color=MUTED,
         linespacing=1.45,
         parse_math=False,
     )
 
-    # Bottom metric pills (100% live from benchmark_results.json!)
     pills = [
-        (f"{t_arm:.2f} ms", f"{sp['arm64_vs_python']:.0f}x vs Python | {sp['arm64_vs_neon_c']:.2f}x vs NEON-C", CYAN),
-        (f"{b_arm['binary_bytes']/1024:.1f} KiB", f"{b_arm['neon_2d_opcodes']} NEON .2d · 0 imports", EMERALD),
+        (f"{t_arm:.2f} ms", f"{sp['arm64_vs_python']:.0f}x vs Py | {sp['arm64_vs_neon_c']:.2f}x Matched NEON-C", CYAN),
+        (f"{b_arm['binary_bytes']/1024:.1f} KiB", f"{b_arm['neon_2d_fp64_opcodes']} FP64 .2d · 0 imports", EMERALD),
         (f"{base['stage1_to_2_cliff_ratio']:.2f}x Cliff", f"CECL ${base['cecl_lifetime_usd']/1e6:.0f}M vs IFRS 9 ${base['ifrs9_allowance_usd']/1e6:.0f}M", AMBER),
         (f"{emp['markov_diagnostic']['cure_relapse_ratio']:.2f}x Relapse", f"Markov X2={emp['markov_diagnostic']['chi2_total']:,.0f} (df=60)", ROSE),
     ]
@@ -297,7 +300,7 @@ def render_header_jpg(data: dict) -> None:
         )
         ax.add_patch(box)
         ax.text(px + 0.14, 1.38, big, fontsize=15, fontweight="bold", color=col, parse_math=False)
-        ax.text(px + 0.14, 0.88, sub, fontsize=8.0, color=MUTED, parse_math=False)
+        ax.text(px + 0.14, 0.88, sub, fontsize=7.6, color=MUTED, parse_math=False)
         px += 2.42
 
     tmp_png = ROOT / "build" / "_header_tmp.png"

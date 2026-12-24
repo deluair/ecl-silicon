@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROC_DIR = ROOT / "data" / "processed"
 TRANS_CSV = PROC_DIR / "blast2025_1_transitions.csv.gz"
 PORT_CSV = PROC_DIR / "blast_nov2026_portfolio.csv.gz"
-DEFAULT_OUT = PROC_DIR / "ecl_input.bin"
+DEFAULT_OUT = ROOT / "build" / "ecl_input.bin"
 
 MAGIC_ECL1 = 0x314C4345  # "ECL1" little-endian
 VERSION = 1
@@ -22,21 +22,35 @@ N_COHORTS = 4
 N_SCENARIOS = 12
 MAX_HORIZON = 120
 
-# 12 Macro-Stress Scenarios grounded in Federal Reserve DFAST/CCAR & IFRS 9 multi-scenario provisioning
+# True IFRS 9 probability weights across 4 stylized regimes:
+#   E[ECL] = 0.20 * Upside(s1) + 0.50 * Baseline(s0) + 0.20 * Adverse(s4) + 0.10 * Severe(s5)
+IFRS9_PROB_WEIGHTS: dict[int, float] = {
+    1: 0.20,  # Stylized Upside
+    0: 0.50,  # Baseline (Nov 2026 Observed)
+    4: 0.20,  # Stylized Adverse Stress
+    5: 0.10,  # Stylized Severe Stress
+}
+
+# 12 Stylized Transition/LGD Stress Multiplier Scenarios (multiplicative shocks; NO Vasicek or Fed DFAST mapping).
+# Fixed-rate auto loans are discounted at original loan EIR (rate_shift = 0.0) across all credit stress scenarios
+# per ASC 326 / IFRS 9 B5.5.44. Scenario 7 isolates pure +300 bps discounting sensitivity separately.
+# Scenario 11 carries the weighted-mean input E[S] = 0.20*s1 + 0.50*s0 + 0.20*s4 + 0.10*s5 so all engines record
+# the single-pass ECL(E[S]) in ECLO sec_b[12..14] and write the TRUE probability-weighted expectation E[ECL(S)]
+# into Scenario 11 output slots — directly demonstrating Jensen's inequality (E[ECL(S)] != ECL(E[S])).
 # (name, pd_mult, cure_mult, prepay_mult, lgd_mult, rate_shift_annual)
 SCENARIOS = [
     ("Baseline (Nov 2026 Observed)", 1.00, 1.00, 1.00, 1.00, 0.0000),
-    ("Upside / Soft Landing", 0.80, 1.15, 1.15, 0.90, -0.0050),
-    ("Mild Slowdown", 1.15, 0.92, 0.95, 1.05, 0.0025),
-    ("Stagflation (+150 bps)", 1.35, 0.85, 0.85, 1.10, 0.0150),
-    ("DFAST Adverse Recession", 1.50, 0.80, 0.80, 1.12, 0.0075),
-    ("DFAST Severely Adverse", 2.00, 0.65, 0.70, 1.20, 0.0100),
-    ("Auto Collateral Crash (-25%)", 1.25, 0.90, 0.90, 1.30, 0.0050),
-    ("Higher-for-Longer (+300 bps)", 1.20, 0.90, 0.75, 1.05, 0.0300),
-    ("Labor Market Shock (+4% UR)", 1.75, 0.70, 0.80, 1.15, 0.0050),
-    ("Delinquency Cure Freeze", 1.40, 0.60, 0.75, 1.15, 0.0050),
-    ("Extreme Tail (2008-Style)", 2.50, 0.50, 0.60, 1.25, 0.0125),
-    ("IFRS 9 Prob-Weighted Blend", 1.22, 0.90, 0.92, 1.06, 0.0040),
+    ("Stylized Upside (0.80x PD, 0.90x LGD)", 0.80, 1.15, 1.15, 0.90, 0.0000),
+    ("Stylized Mild Stress (1.15x PD, 1.05x LGD)", 1.15, 0.92, 0.95, 1.05, 0.0000),
+    ("Stylized Moderate Stress (1.35x PD, 1.10x LGD)", 1.35, 0.85, 0.85, 1.10, 0.0000),
+    ("Stylized Adverse Stress (1.50x PD, 1.12x LGD)", 1.50, 0.80, 0.80, 1.12, 0.0000),
+    ("Stylized Severe Stress (2.00x PD, 1.20x LGD)", 2.00, 0.65, 0.70, 1.20, 0.0000),
+    ("Stylized Collateral Stress (1.25x PD, 1.30x LGD)", 1.25, 0.90, 0.90, 1.30, 0.0000),
+    ("Discount-Rate Sensitivity (+300 bps, Non-EIR)", 1.00, 1.00, 1.00, 1.00, 0.0300),
+    ("Stylized High-Roll Stress (1.75x PD, 0.70x Cure)", 1.75, 0.70, 0.80, 1.15, 0.0000),
+    ("Stylized Cure Freeze (1.40x PD, 0.60x Cure)", 1.40, 0.60, 0.75, 1.15, 0.0000),
+    ("Stylized Extreme Tail (2.50x PD, 0.50x Cure)", 2.50, 0.50, 0.60, 1.25, 0.0000),
+    ("IFRS 9 Prob-Weighted E[ECL] (20/50/20/10)", 1.16, 0.955, 0.96, 1.024, 0.0000),
 ]
 
 
@@ -49,6 +63,13 @@ def build_input_binary(
     trans_csv: Path = TRANS_CSV,
     port_csv: Path = PORT_CSV,
 ) -> Path:
+    # Verify Scenario 11 input multipliers equal exact probability-weighted mean E[S]
+    for col in range(1, 6):
+        mean_param = sum(w * SCENARIOS[idx][col] for idx, w in IFRS9_PROB_WEIGHTS.items())
+        assert abs(SCENARIOS[11][col] - mean_param) < 1e-12, (
+            f"Scenario 11 col {col} mismatch: {SCENARIOS[11][col]} vs {mean_param}"
+        )
+
     trans_bytes_list = bytearray()
     n_trans = 0
     with gzip.open(trans_csv, "rt", encoding="utf-8") as f:
@@ -80,7 +101,7 @@ def build_input_binary(
             lgd = float(row["lgd"])
             assert 0 <= c < 4 and 0 <= st < 4 and 1 <= rem <= MAX_HORIZON
             assert math.isfinite(ead) and ead > 0.0
-            assert math.isfinite(rm) and rm > 0.0
+            assert math.isfinite(rm) and 0.0 < rm <= 5.0
             assert math.isfinite(lgd) and 0.0 < lgd <= 1.0
             ead_list.append(ead)
             rm_list.append(rm)
