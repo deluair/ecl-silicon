@@ -1,0 +1,23 @@
+[project]
+name = "ecl-silicon"
+version = "0.1.0"
+description = "Raw Apple Silicon ARM64+NEON CECL (ASC 326) & IFRS 9 Credit-Loss Provisioning Engine: Multi-State Delinquency Markov Transitions, 1st-vs-2nd Order Markov Test, Survival-Weighted 12m/Lifetime ECL & 12-Scenario Stress Sweep"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+    "pillow>=10.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

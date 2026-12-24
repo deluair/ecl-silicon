@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "dataset_name": "SEC Form ABS-EE Bridgecrest Auto Loan Delinquency & ECL Dataset (Jun-Nov 2026)",
+  "source_agency": "U.S. Securities and Exchange Commission (EDGAR)",
+  "checked_date": "2026-12-24",
+  "files": {
+    "data/processed/blast2025_1_transitions.csv.gz": {
+      "bytes": 126055,
+      "sha256": "49dc2e465cf0e0cb1f45222fbae23bdeb5e1221e5eb9fe6936370a4096a8456f"
+    },
+    "data/processed/blast_nov2026_portfolio.csv.gz": {
+      "bytes": 2977210,
+      "sha256": "41e03123653882366cd7ccb562c6783c317d7d05aa5a1a533c712584e5cee5f8"
+    },
+    "data/processed/sec_absee_provenance.json": {
+      "bytes": 7370,
+      "sha256": "948dfeab0b59d01ad3604a333b5f4e35884e24ecec83c3c2b9be120e01d6f48d"
+    }
+  },
+  "upstream_raw_sha256": {
+    "0001104659-26-083795/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-07-15",
+      "reporting_month": "2026-06",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926083795/exh_102.xml",
+      "bytes": 117376954,
+      "sha256": "c7ef0828ebafc9da17022448b0e2328451e5d94752884476cd7e84a79aecd77e"
+    },
+    "0001104659-26-097653/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-08-17",
+      "reporting_month": "2026-07",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926097653/exh_102.xml",
+      "bytes": 117316962,
+      "sha256": "f83af4aadeabe7b2ed11c5964100449df47a18086731569a02a114215d59e46a"
+    },
+    "0001104659-26-107779/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-09-15",
+      "reporting_month": "2026-08",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926107779/exh_102.xml",
+      "bytes": 117332488,
+      "sha256": "62dc655d0e40d3ac843b728d588d0e198dec85aafb89aa9e24f2441c7ed9f0a1"
+    },
+    "0001104659-26-116061/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-10-15",
+      "reporting_month": "2026-09",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926116061/exh_102.xml",
+      "bytes": 117285573,
+      "sha256": "2575b2f74fa7da83bc88a5702edcba4d13ed3272ddceada818a01f565c94fc20"
+    },
+    "0001104659-26-127836/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-11-16",
+      "reporting_month": "2026-10",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926127836/exh_102.xml",
+      "bytes": 117243402,
+      "sha256": "32a5a10395202ddab8ff45f568aee1c3a7ebdbb30d9f6af7be372a2d0d62f6fc"
+    },
+    "0001104659-26-140427/exh_102.xml": {
+      "trust": "BLAST_2025_1",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2050168/000110465926140427/exh_102.xml",
+      "bytes": 117222016,
+      "sha256": "c8de6647746101f8b4547fc5f80a91d5845378eb008d844ff7272d6f4341ae3d"
+    },
+    "0001104659-26-140437/exh_102.xml": {
+      "trust": "BLAST_2025_2",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2059166/000110465926140437/exh_102.xml",
+      "bytes": 134923446,
+      "sha256": "e91b236c0ea500824a8beca2239ce36c26f71029fcf4d0139e5bbb1860f5adda"
+    },
+    "0001104659-26-140440/exh_102.xml": {
+      "trust": "BLAST_2025_3",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2075766/000110465926140440/exh_102.xml",
+      "bytes": 88582766,
+      "sha256": "af3647f48c026717ad36b9143309ce24e8f1c77658d267bd8be842c509f4a895"
+    },
+    "0001104659-26-140442/exh_102.xml": {
+      "trust": "BLAST_2025_4",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2086742/000110465926140442/exh_102.xml",
+      "bytes": 101935920,
+      "sha256": "60e08878c9dd0278a840cfa8dcc7c53b7abcf0765c5a9f07e25fa0feee79b063"
+    },
+    "0001104659-26-140452/exh_102.xml": {
+      "trust": "BLAST_2026_3",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2138886/000110465926140452/exh_102.xml",
+      "bytes": 120769283,
+      "sha256": "efdeb4321404ddf004abfb0d62a6ea96c8d7b4c259fee1326684af599265e0bf"
+    },
+    "0001104659-26-140458/exh_102.xml": {
+      "trust": "BLAST_2026_4",
+      "filing_date": "2026-12-23",
+      "reporting_month": "2026-11",
+      "url": "https://www.sec.gov/Archives/edgar/data/2151184/000110465926140458/exh_102.xml",
+      "bytes": 123737087,
+      "sha256": "575db72b297c88a512c2e093182e9661114f7ae18d0bbb4808b73b40c4c38ea8"
+    }
+  }
+}
