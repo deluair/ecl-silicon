@@ -6,11 +6,11 @@
 
 **Raw Apple Silicon ARM64+NEON CECL (ASC 326) & IFRS 9 Credit-Loss Provisioning Engine**
 
-`ecl-silicon` compiles directly from pure Python (`silicon/build_ecl_arm64.py`) into a standalone **34,752-byte** AArch64+NEON Mach-O executable (`dist/ecl_arm64`) with **zero `libc` / `libm` imports** (`nm -u` empty, `rc=0`) and **494 NEON `.2d` vector instructions** (**446 FP64 arithmetic** + **48 integer/permute/move**). It estimates loan-vintage multi-state delinquency Markov transition matrices, runs the formal **First-Order vs. Second-Order Markov Goodness-of-Fit Diagnostic**, propagates **120-month survival-weighted marginal PD curves** across **11 stylized stress/sensitivity scenarios plus a true probability-weighted IFRS 9 expectation**, and computes loan-level discounted **CECL (ASC 326)** and **IFRS 9 (Stage 1 / Stage 2 / Stage 3, strict `> 30 DPD`)** credit-loss allowances across **156,616 real US auto loans (`$3.35B` EAD)** in **7.76 ms** (**178.8x** faster than Python/NumPy, **1.68x** faster than matched Scalar-C, and **1.00x parity** with a 100%-matched `-O3 -mcpu=native` `<arm_neon.h>` NEON-C implementation while shipping zero runtime library dependencies).
+`ecl-silicon` compiles directly from pure Python (`silicon/build_ecl_arm64.py`) into a standalone **16,752-byte** AArch64+NEON Mach-O executable (`dist/ecl_arm64`) with **zero `libc` / `libm` imports** (`nm -u` empty, `rc=0`) and **494 NEON `.2d` vector instructions** (**446 FP64 arithmetic** + **48 integer/permute/move**). It estimates loan-vintage multi-state delinquency Markov transition matrices, runs the formal **First-Order vs. Second-Order Markov Goodness-of-Fit Diagnostic**, propagates **120-month survival-weighted marginal PD curves** across **11 stylized stress/sensitivity scenarios plus a true probability-weighted IFRS 9 expectation**, and computes loan-level discounted **CECL (ASC 326)** and **IFRS 9 (Stage 1 / Stage 2 / Stage 3, strict `> 30 DPD`)** credit-loss allowances across **156,616 real US auto loans (`$3.35B` EAD)** in **6.68 ms** on Apple M5 Max (**149.2x** faster than Python/NumPy, **1.65x** faster than matched Scalar-C, and **0.999x parity** with a 100%-matched `-O3 -mcpu=native` `<arm_neon.h>` NEON-C implementation while shipping zero runtime library dependencies).
 
 ---
 
-## Performance & Accuracy Summary (Apple M4)
+## Performance & Accuracy Summary (Apple M5 Max)
 
 Measured across **15 interleaved trials** for all native engines (after 3 warmup reps, rotating execution order across engines) and **3 measured reps** (after 1 warmup rep) for the Python/NumPy/SciPy reference oracle on the exact pinned **103,914 loan-month transitions + 156,616 active loans × 12 scenarios (1,879,392 multi-horizon ECL evaluations)** using live hardware `CNTFRQ_EL0` / `CNTVCT_EL0` timing with overflow-safe nanosecond conversion (`data/benchmark_results.json`).
 
@@ -18,15 +18,28 @@ Measured across **15 interleaved trials** for all native engines (after 3 warmup
 
 | Engine | Compiler / Implementation | Reps | Median Total (ms) | Stage 1 (ms) | Stage 2 (ms) | Stage 3 (ms) | Speedup vs Python | Speedup vs Matched NEON-C | Max Rel Error vs Oracle |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Python / NumPy / SciPy** | `baselines/python/ecl_oracle.py` | `3` | `1,387.13` | `2.28` | `6.312` | `1,378.51` | `1.0x` | `0.006x` | `0.00e+00` (Reference) |
-| **Matched Scalar-C** | `clang -O3 -fno-tree-vectorize -fno-slp-vectorize` (`dPD_disc`) | `15` | `13.02` | `0.19` | `0.045` | `12.79` | `106.5x` | `0.59x` | `2.03e-14` |
-| **Matched NEON-C** | `clang -O3 -mcpu=native` (`<arm_neon.h>`, matched `exp_2d` + 4m unroll) | `15` | `7.74` | `0.19` | `0.038` | `7.51` | `179.2x` | `1.00x` | `1.94e-14` |
-| **Raw ARM64+NEON (`dist/ecl_arm64`)** | Pure Python Mach-O emitter (**34,752 B**, **0 imports**) | `15` | **`7.76`** | `0.19` | `0.040` | **`7.53`** | **`178.8x`** | **`1.00x`** | **`1.94e-14`** |
+| **Python / NumPy / SciPy** | `baselines/python/ecl_oracle.py` | `3` | `997.09` | `2.00` | `4.904` | `990.24` | `1.0x` | `0.007x` | `0.00e+00` (Reference) |
+| **Matched Scalar-C** | `clang -O3 -fno-tree-vectorize -fno-slp-vectorize` (`dPD_disc`) | `15` | `11.02` | `0.16` | `0.040` | `10.82` | `90.5x` | `0.61x` | `2.03e-14` |
+| **Matched NEON-C** | `clang -O3 -mcpu=native` (`<arm_neon.h>`, strict IEEE-754) | `15` | `6.68` | `0.15` | `0.034` | `6.49` | `149.3x` | `1.00x` | `1.94e-14` |
+| **Raw ARM64+NEON (`dist/ecl_arm64`)** | Pure Python Mach-O emitter (**16,752 B**, **0 imports**) | `15` | **`6.68`** | `0.15` | `0.037` | **`6.50`** | **`149.2x`** | **`0.999x`** | **`1.94e-14`** |
 
-- **Throughput:** **242.3M multi-horizon ECL evaluations/sec** on a single Apple M4 P-core (`7.68 ms` min, `7.76 ms` median).
-- **Controlled Attribution:** A straightforward NEON-C implementation calling scalar `libm exp()` without 4-month unrolling or post-loop aggregation took `10.48 ms` (`1.36x` slower than `dist/ecl_arm64`). Porting those three algorithmic/intrinsic optimizations into `baselines/c/ecl_c_simd.c` drops NEON-C to **`7.74 ms`**, establishing **1.00x performance parity** between hand-emitted zero-import ARM64 machine code (`7.76 ms`, `34,752 B`) and Apple Clang `-O3 -mcpu=native` (`7.74 ms`, `50,872 B`), with **`1.68x` true SIMD speedup** over matched Scalar-C (`13.02 ms`).
-- **Binary Receipts:** `dist/ecl_arm64` = `34,752 B` (`__text = 8,356 B`, `__const = 512 B`, `2,089` decoded instructions = 100% of `__text`, `494` `.2d` NEON ops [`446` FP64 arithmetic + `48` int/perm/move], `280` 128-bit `LDP`/`STP` Q-register ops, `0` `x18`/`sp`/invalid opcodes, `10` verified intentional `str xzr` zero-stores, `nm -u` empty, valid `codesign -vvv`).
+- **Throughput:** **281.2M multi-horizon ECL evaluations/sec** on a single Apple M5 Max P-core (`6.54 ms` min, `6.68 ms` median).
+- **Controlled Attribution:** On Apple M4 (prior run), a straightforward NEON-C implementation calling scalar `libm exp()` without 4-month unrolling or post-loop aggregation took `10.48 ms` (`1.35x` slower than `dist/ecl_arm64`'s `7.76 ms`); porting those three optimizations into `baselines/c/ecl_c_simd.c` dropped NEON-C to `7.74 ms` (`0.998x`). Re-measured live on Apple M5 Max (`Darwin 27.3.0`, Apple Clang `21.0.0`), hand-emitted zero-import ARM64 machine code (`6.682 ms`, `16,752 B`) and Apple Clang `-O3 -mcpu=native` (`6.677 ms`, `50,872 B`) hold **`0.999x` (`1.00x`) performance parity**, with **`1.65x` true SIMD speedup** over matched Scalar-C (`11.018 ms`).
+- **Binary Receipts:** `dist/ecl_arm64` = `16,752 B` (compact ad-hoc signature on Darwin 27.3.0; `__text = 8,356 B`, `__const = 512 B`, `2,089` decoded instructions = 100% of `__text`, `494` `.2d` NEON ops [`446` FP64 arithmetic + `48` int/perm/move], `280` 128-bit `LDP`/`STP` Q-register ops + `4` `LDR`/`STR` Q ops, `0` `x18`/`sp`/invalid opcodes, `10` verified intentional `str xzr` zero-stores, `nm -u` empty, valid `codesign -vvv`).
 - **Measured `exp_2d` Accuracy:** Clamped to `[-700, 700]`; measured worst-case error against 50-digit `Decimal.exp` is **`1.93254 ULP`** (`< 2.0 ULP`) across all `313,232` real portfolio loan inputs (`-r_m`, `-r_m * T`) and **`2.0528 ULP`** across a `20,001`-point grid on `[-600, 60]`.
+
+### Complete 66/66 Apple M5 Max Census Receipt (Dec 25, 2026)
+
+| Audit Field | Value |
+| :--- | :--- |
+| **Host / Toolchain** | Apple M5 Max (`Darwin 27.3.0`), Apple Clang `21.0.0` (`-O3 -mcpu=native`, strict IEEE-754) |
+| **`arm64_ms`** | `6.682 ms` (median of 15 interleaved trials; min `6.545 ms`; Stage 3 `6.500 ms`) |
+| **`fair_c_ms`** | `6.677 ms` (median of 15 interleaved trials; min `6.506 ms`; Stage 3 `6.493 ms`) |
+| **`live_ratio` (`fair_c_ms / arm64_ms`)** | **`0.999x`** (`6.6773 / 6.6823`) |
+| **`prior_ratio` (Apple M4)** | `0.998x` (`7.7416 ms / 7.7579 ms`) |
+| **`handicap_fixed`** | `none` — symmetric disassembly audit confirmed 0 `eor.16b` stalls (`movi.2d #0` throughout), 0 heapsorts, 0 2-branch loops on ARM64; `-mcpu=native` present and 0-diff LLVM alias disambiguation on `restrict` for NEON-C |
+| **`c_ffast_math_check`** | `PASS` — zero `-ffast-math`, `-Ofast`, or `-funsafe-math-optimizations`; strict IEEE-754 FP64 parity (`1.94e-14` max rel err vs Python oracle; `1.64e-16` max rel diff ARM64 vs NEON-C, `497/504` bit-identical) |
+| **`verdict`** | **PARITY / TIE (`0.999x` live on M5 Max)** — matched strict-IEEE-754 NEON-C matches raw ARM64+NEON; `scripts/verify.sh` 37/37 PASS |
 
 <p align="center">
   <img src="assets/ecl_benchmark.png" alt="ecl-silicon benchmark and empirical credit-loss diagnostics" width="100%">
@@ -119,11 +132,11 @@ All credit stress scenarios (`#0–#6`, `#8–#10`) apply **stylized multiplicat
 
 ## Apple Silicon ARM64+NEON Engineering
 
-Key engineering properties of the pure-Python-emitted Mach-O binary (`dist/ecl_arm64`, `34,752 B`, `0` imports):
+Key engineering properties of the pure-Python-emitted Mach-O binary (`dist/ecl_arm64`, `16,752 B`, `0` imports):
 
 1. **Range-Clamped Inline Cody-Waite + Degree-13 Estrin `exp_2d`:** Evaluates both $\exp(-r_m)$ and $\exp(-r_m T)$ simultaneously in one 128-bit `v` register (`fmax.2d`/`fmin.2d` clamp to `[-700, 700]`, `frintn.2d`, `fcvtzs.2d`, `shl.2d #52`, and a 4-level Estrin FMA tree; measured max error `1.93254 ULP` on real portfolio, `2.0528 ULP` on `[-600, 60]`), eliminating `313,232` `libm` calls.
 2. **Low-Spill 32-Register Allocation & 12 Independent FP64 Accumulators:** Permanently pins `lgd_mult[0..11]` in `v22..v27` and `0.98` in `v28`, runs **12 FP64 NEON accumulators** (`v0..v5` even months, `v6..v11` odd months) across a fully unrolled 12-month Phase A (`fmul.2d` initialization, zero loop branch) and 4-month unrolled interleaved `LDP` + by-element `FMLA` Phase B. (Per-loan scalar `ead_scale`, `lg0`, and Phase-A 12m scratch spill once per loan to L1-resident workspace slots.)
-3. **4-Scenario NEON-Batched Matrix Powers (Stage 2):** Propagates 4 transition matrices $Q_{c,s}^t$ simultaneously per pass using zero-copy pointer swapping (`0.040 ms` for all `4 × 12 × 120` matrix powers plus checkpoints).
+3. **4-Scenario NEON-Batched Matrix Powers (Stage 2):** Propagates 4 transition matrices $Q_{c,s}^t$ simultaneously per pass using zero-copy pointer swapping (`0.037 ms` on Apple M5 Max for all `4 × 12 × 120` matrix powers plus checkpoints).
 4. **Branchless Staging Table Accumulation & Selection:** Indexes `stg12[st]` / `stglt[st]` via `st << 7` and selects baseline IFRS 9 cohort contributions via `fcsel d18, d0, d6, eq`, collapsing portfolio totals and computing the true probability-weighted Scenario 11 once post-loop.
 5. **Hardened System & Numeric Safety (Exact Exit Codes 1–8):** Private anonymous `mmap` input copy (no mutable file-mmap TOCTOU), checked input `close()`, output opened without `O_TRUNC` + `fstat64` `(st_dev, st_ino)` aliasing check + `ftruncate` + zero-byte-guarded `write_all` + checked `close()`, strict domain bounds (`r_m ∈ (0, 5.0]`, `rate_shift ∈ [-0.5, 5.0]`), and IEEE-754 `0x7FF` finiteness + non-negativity (`>= 0.0`) guards on all 504 output doubles.
 
@@ -141,7 +154,7 @@ Key engineering properties of the pure-Python-emitted Mach-O binary (`dist/ecl_a
    - **Single-trust extrapolation & prepayment:** Transition probabilities and LGD are estimated on **one trust (`BLAST 2025-1`)** and applied across all **six Bridgecrest trusts** (`BLAST 2025-1..4`, `2026-3..4`). Amortization follows a continuous contractual annuity schedule without macro-coupled prepayment/curtailment waves.
    - **Portfolio scope:** The tape covers **156,616 subprime and near-prime US auto loans** (`$3.35B` EAD) from one originator shelf — not a diversified commercial bank allowance.
 5. **Honest Comparison vs. Matched NEON-C & Where We Lose:**
-   - Once NEON-C implements the exact same inline clamped `exp_2d`, 4-month unrolling, 12 accumulators, and post-loop aggregation, Clang `-O3 -mcpu=native` (`7.74 ms`) and `dist/ecl_arm64` (`7.76 ms`) achieve **1.00x performance parity**.
+   - Once NEON-C implements the exact same inline clamped `exp_2d`, 4-month unrolling, 12 accumulators, and post-loop aggregation, Clang `-O3 -mcpu=native` (`6.677 ms` on M5 Max) and `dist/ecl_arm64` (`6.682 ms` on M5 Max) achieve **`0.999x` (`1.00x`) performance parity**.
    - **Where we lose:** NEON-C is portable across ISAs and far easier to maintain when adding bespoke regulatory rules (qualitative SICR flags, R&S reversion horizons, custom amortization schedules). Furthermore, `dist/ecl_arm64` is deliberately single-threaded; for multi-million-loan nested stochastic Monte Carlo CECL simulations, multi-core CPU dispatch or Metal GPU compute will beat any single-core kernel.
 
 ---
@@ -163,12 +176,12 @@ bash scripts/verify.sh
 
 ## Pure ARM64+NEON vs. Rust / C (LLVM): Does It Make Sense Here?
 
-> **Empirical Verdict (ecl-silicon):** **No for general production (`1.00×`, statistical tie vs matched NEON-C / LLVM) — Rust / C with explicit NEON intrinsics is the pragmatic choice.** Exact tie (1.00×, 7.76 vs 7.74 ms) once matched exp_2d + 4-month unrolling are in NEON-C; Rust/C gives the entire 179× speedup over Python with cross-platform & memory safety. Virtually all of the speedup over scalar C (`1.68×`) and high-level runtimes comes from algorithmic design and 128-bit NEON vectorization — both equally achievable in Rust (`std::arch::aarch64`) or C (`<arm_neon.h>`) with cross-platform portability and compile-time safety. Raw ARM64+NEON's distinct value here is the `34,752 B` zero-libc Mach-O footprint and direct instruction-level auditability.
+> **Empirical Verdict (ecl-silicon):** **No for general production (`0.999×`, statistical tie vs matched NEON-C / LLVM on Apple M5 Max) — Rust / C with explicit NEON intrinsics is the pragmatic choice.** Exact parity (`0.999×`, `6.682` vs `6.677 ms` on Apple M5 Max; prior `0.998×` on Apple M4) once matched `exp_2d` + 4-month unrolling are in NEON-C; Rust/C gives the entire `149×` speedup over Python with cross-platform & memory safety. Virtually all of the speedup over scalar C (`1.65×`) and high-level runtimes comes from algorithmic design and 128-bit NEON vectorization — both equally achievable in Rust (`std::arch::aarch64`) or C (`<arm_neon.h>`) with cross-platform portability and compile-time safety. Raw ARM64+NEON's distinct value here is the `16,752 B` zero-libc Mach-O footprint and direct instruction-level auditability.
 
 | Comparison Dimension | Raw ARM64+NEON (this binary) | Matched NEON-C / LLVM (`-O3 -mcpu=native`) | Scalar-C (`-O3` no-vec) | High-Level Baseline |
 | :--- | :--- | :--- | :--- | :--- |
-| **Primary Workload** (`156,616 SEC ABS-EE Auto Loans CECL/IFRS-9 12-Scen Stress`) | **`7.76 ms`** (`1.00×`) | `7.74 ms` (**`1.00×`**) | `13.02 ms` (`1.68×`) | 1,387.13 ms (`178.8×` vs Python NumPy/SciPy) |
-| **Binary Footprint & Imports** | **`34,752 B`**, `790` NEON/Q ops, **`0` libc/libm imports** | `50,872 B` (`clang`/LLVM; same backend as `rustc`) | ~`34–51 KiB` (`libm`) | Runtime + packages (`100+ MiB`) |
+| **Primary Workload** (`156,616 SEC ABS-EE Auto Loans CECL/IFRS-9 12-Scen Stress`) | **`6.68 ms`** (`0.999×`) | `6.68 ms` (**`1.00×`**) | `11.02 ms` (`1.65×`) | `997.09 ms` (`149.2×` vs Python NumPy/SciPy) |
+| **Binary Footprint & Imports** | **`16,752 B`**, `778` NEON/Q ops, **`0` libc/libm imports** | `50,872 B` (`clang`/LLVM; same backend as `rustc`) | `34,296 B` (`libm`) | Runtime + packages (`100+ MiB`) |
 | **Portability, Safety & Multi-Core** | macOS Apple Silicon only; manual ABI/register/bounds audit; single-core | Cross-platform (`arm64`/`x86_64`), memory-safe in Rust, trivial `rayon`/`pthread` | Cross-platform; compiler-checked | Cross-platform; rapid prototyping |
 
 *Cross-suite context (66 dual-audited Apple Silicon repos, `n = 62` algorithm-matched NEON-C baselines):* median raw ARM64+NEON vs. matched LLVM NEON-C is **`1.005×`** (IQR `[0.925×, 1.113×]`, geomean `1.025×`; `9` clear wins `>= 1.20×`, `10` modest wins `1.10×–1.19×`, `23` ties `0.95×–1.09×`, `20` LLVM wins `< 0.95×`). Across the program, **85%–95% of the speedup over Python/Stata/SciPy comes from leaving interpreted runtimes, redesigning algorithms, and writing explicit 128-bit NEON vectorization** — all of which Rust or C captures with full portability; pure raw ARM64 machine code pays off selectively in tight register-pressure, bitmask, or branchless sequential microkernels.
