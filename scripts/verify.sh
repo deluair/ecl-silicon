@@ -9,6 +9,17 @@ if [[ ! -x "$PYTHON" ]]; then
   PYTHON="python3"
 fi
 
+if [[ -x "${ROOT}/.venv/bin/ruff" ]]; then
+  RUFF_CMD=("${ROOT}/.venv/bin/ruff")
+elif command -v ruff >/dev/null 2>&1; then
+  RUFF_CMD=("ruff")
+elif command -v uvx >/dev/null 2>&1; then
+  RUFF_CMD=("uvx" "ruff")
+else
+  echo "ERROR: ruff not found (.venv/bin/ruff, ruff, or uvx)" >&2
+  exit 1
+fi
+
 echo "=== [1/7] Data Manifest Fail-Closed Read-Only Verification ==="
 "$PYTHON" scripts/fetch_data.py --verify
 
@@ -41,7 +52,7 @@ echo "=== [5/7] Re-Run Interleaved Benchmarks & Regenerate Charts ==="
 "$PYTHON" scripts/plot_benchmark.py
 
 echo "=== [6/7] Ruff Lint & Full Pytest Hardening Suite ==="
-"${ROOT}/.venv/bin/ruff" check scripts/ silicon/ baselines/python/ tests/
+"${RUFF_CMD[@]}" check scripts/ silicon/ baselines/python/ tests/
 "$PYTHON" -m pytest -v tests/test_ecl_silicon.py
 
 echo "=== [7/7] CI Local & Hygiene Check ==="
